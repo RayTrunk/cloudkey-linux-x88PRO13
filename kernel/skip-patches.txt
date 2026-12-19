@@ -1,0 +1,3 @@
+# Armbian patches that are not applied (RK3528 does not need them, they break the build without
+# patches that do not apply to 7.3.6)
+rk3576-pmdomain-power-off-npu-subtree-at-probe.patch

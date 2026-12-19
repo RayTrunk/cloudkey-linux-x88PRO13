@@ -1,0 +1,113 @@
+#!/bin/bash
+# Installs the running Debian from the SD card onto the built-in eMMC of the X88 Pro 13.
+# Keeps the factory idbloader of the eMMC (DDR init and SPL from sector 64), copies U-Boot of the
+# SD card to sector 16384, creates one partition from 16 MiB to the end and copies the system.
+# The first 16 MiB of the eMMC are saved to /root on the SD card before anything is written.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/sbin:/usr/bin LC_ALL=C.UTF-8
+
+SD=/dev/mmcblk0
+EMMC=/dev/mmcblk1
+START=32768			# first sector of the root partition, 16 MiB
+UBOOT=16384			# U-Boot (FIT) on SD card and eMMC
+MNT=/mnt/emmc-install
+SAVE=/root/emmc-first-16MiB-$(date +%Y%m%d-%H%M%S).bin
+
+usage() {
+	cat <<-END
+	Usage: cloudkey-install-emmc [options]
+	  (none)     install, asks before erasing the eMMC
+	  --check    only check whether the installation is possible, write nothing
+	  -y, --yes  do not ask
+	END
+}
+die() { echo "ERROR: $*" >&2; exit 1; }
+MODE=install YES=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--check) MODE=check ;;
+		-y|--yes) YES=1 ;;
+		-h|--help) usage; exit 0 ;;
+		*) usage >&2; exit 2 ;;
+	esac
+	shift
+done
+[ "$(id -u)" = 0 ] || die "Please run with sudo"
+tr '\0' '\n' < /proc/device-tree/compatible | grep -qx 'hugsun,x88pro13' || die "This is not an X88 Pro 13"
+
+# --- Checks: running from the SD card, eMMC present and unused, boot code where expected ---
+ROOT=$(findmnt -no SOURCE /)
+[ "$ROOT" = "${SD}p1" ] || die "Debian must run from the SD card (root is $ROOT)"
+[ -b "$EMMC" ] && [ "$(cat /sys/block/${EMMC##*/}/device/type 2>/dev/null)" = MMC ] || die "No eMMC found at $EMMC"
+if grep -q "^$EMMC" <<< "$(findmnt -rno SOURCE)"; then die "A partition of the eMMC is mounted, unmount it first"; fi
+idb() { [ "$(dd if="$1" bs=512 skip=64 count=1 status=none | head -c 4)" = RKNS ]; }
+fit() { [ "$(dd if="$1" bs=512 skip=$UBOOT count=1 status=none | od -An -tx1 -N4 | tr -d ' ')" = d00dfeed ]; }
+idb "$EMMC" || die "No idbloader (RKNS) at sector 64 of the eMMC. It is not written by this installer, nothing was changed."
+fit "$SD" || die "No U-Boot (FIT) at sector $UBOOT of the SD card"
+grep -q 'extlinux' < <(dd if="$SD" bs=512 skip=$UBOOT count=$((START - UBOOT)) status=none | tr -c '[:print:]' '\n') ||
+	die "The U-Boot of the SD card does not support extlinux"
+EMMC_BYTES=$(blockdev --getsize64 "$EMMC")
+USED=$(df -B1 --output=used / | tail -n1)
+[ $((EMMC_BYTES - START * 512)) -gt $((USED + USED / 5)) ] || die "The eMMC is too small for this system"
+
+echo "SD card: $(lsblk -dno SIZE "$SD"), root $ROOT, $((USED / 1048576)) MiB used"
+echo "eMMC:    $(lsblk -dno SIZE "$EMMC"), idbloader found, partitions now:"
+lsblk -no NAME,SIZE,FSTYPE,LABEL "$EMMC" | sed 's/^/         /'
+if [ $MODE = check ]; then echo "The installation is possible: sudo cloudkey-install-emmc"; exit 0; fi
+
+if [ -z "$YES" ]; then
+	echo
+	echo "ALL DATA ON THE eMMC WILL BE ERASED (Android or another system)."
+	echo "The factory idbloader stays, the first 16 MiB are saved to $SAVE."
+	read -rp "Type ERASE to continue: " a || true
+	[ "$a" = ERASE ] || die "Aborted, nothing was changed"
+fi
+
+# --- 1. Save the start of the eMMC (GPT, idbloader, old U-Boot) to the SD card ---
+dd if="$EMMC" of="$SAVE" bs=1M count=16 status=none
+sync
+echo "Saved: $SAVE"
+IDB_SUM=$(dd if="$EMMC" bs=512 skip=64 count=$((UBOOT - 64)) status=none | sha256sum)
+
+# --- 2. New GPT with one partition; sectors 34..16383 (idbloader) are not touched ---
+PARTUUID=$(cat /proc/sys/kernel/random/uuid)
+wipefs -aq "$EMMC"p* 2>/dev/null || true
+sfdisk -q --wipe never "$EMMC" <<-END
+	label: gpt
+	first-lba: 2048
+	start=$START, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=$PARTUUID, name=rootfs
+END
+partx -u "$EMMC" 2>/dev/null || blockdev --rereadpt "$EMMC"
+udevadm settle
+[ -b "${EMMC}p1" ] || die "The new partition ${EMMC}p1 did not appear"
+
+# --- 3. U-Boot of the SD card to the eMMC ---
+dd if="$SD" of="$EMMC" bs=512 skip=$UBOOT seek=$UBOOT count=$((START - UBOOT)) conv=fsync status=none
+cmp -s <(dd if="$SD" bs=512 skip=$UBOOT count=$((START - UBOOT)) status=none) \
+	<(dd if="$EMMC" bs=512 skip=$UBOOT count=$((START - UBOOT)) status=none) || die "U-Boot on the eMMC differs after writing"
+[ "$(dd if="$EMMC" bs=512 skip=64 count=$((UBOOT - 64)) status=none | sha256sum)" = "$IDB_SUM" ] ||
+	die "The idbloader area changed. Restore it: dd if=$SAVE of=$EMMC bs=1M"
+
+# --- 4. Filesystem and copy of the running system ---
+mke2fs -q -F -t ext4 -O ^orphan_file -L rootfs "${EMMC}p1"
+mkdir -p "$MNT"
+mount "${EMMC}p1" "$MNT"
+trap 'umount "$MNT" 2>/dev/null || true' EXIT
+echo "Copying the system, this takes a few minutes ..."
+cp -ax --preserve=all / "$MNT/"
+for d in tmp var/tmp; do find "$MNT/$d" -mindepth 1 -delete 2>/dev/null || true; done
+rm -f "$MNT"/root/emmc-first-16MiB-*.bin	# the backup stays on the SD card
+OLD=$(sed -n 's/^PARTUUID=\([^[:space:]]*\).*/\1/p' /etc/fstab | head -n1)
+[ -n "$OLD" ] || die "No PARTUUID in /etc/fstab"
+sed -i "s/$OLD/$PARTUUID/g" "$MNT/etc/fstab" "$MNT/boot/extlinux/extlinux.conf"
+grep -q "$PARTUUID" "$MNT/etc/fstab" && grep -q "root=PARTUUID=$PARTUUID" "$MNT/boot/extlinux/extlinux.conf" ||
+	die "Could not set the new PARTUUID"
+sync
+umount "$MNT"
+trap - EXIT
+e2fsck -fn "${EMMC}p1" > /dev/null || die "The new filesystem has errors"
+
+echo
+echo "Done. Debian is on the eMMC (PARTUUID $PARTUUID)."
+echo "Shut down (sudo poweroff), remove the SD card and switch the box on again."
+echo "With the SD card inserted the box starts from the SD card."

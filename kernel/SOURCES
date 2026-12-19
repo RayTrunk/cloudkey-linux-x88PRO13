@@ -1,0 +1,21 @@
+# Sources of the kernel, the WiFi driver and the boot loader in the releases.
+# Together with the files in this repository they are the complete sources (GPL).
+
+linux            https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git  v7.3.6
+armbian patches  https://github.com/armbian/build  89033b350c1462dcf29898d31808f9d39d40cbd4
+                 patch/kernel/archive/rockchip64-7.3, applied by tools/apply-armbian-patches.sh,
+                 without the patches in kernel/skip-patches.txt and those that do not apply to 7.3.6
+joilg patches    https://github.com/joilg/x88pro  f1446b49345e69871bdd7080e42c2d1b972b85ae
+                 userpatches/kernel/archive/rockchip64-7.3 and dt/; dts/rk3528-x88pro13.dts is based on
+                 its rk3528-x88pro.dts
+config           kernel/config (Armbian 7.3.6-edge-rockchip64) + kernel/x88pro13.config
+
+seekwave driver  https://github.com/joilg/x88pro  54266daa699f0bc06962fc41821ce0ef735b06db
+                 userpatches/extensions/ea6x21q/source/ea6621q-1.0.tar.gz
+                 (sha256 f9fbd6e4c049368d99291703405395f9c36a0689aa9e2b4320b4da8af13b91e5)
+                 + patches/ea6621q, fetched by tools/fetch-seekwave.sh
+
+u-boot           U-Boot 2026.10 as built by Armbian 26.11 (2026.10_armbian-2026.10-S5508-Pfd22-Hb7f1-
+                 V2817-Bd800-R448a) for the X88 Pro, https://github.com/armbian/build and
+                 https://source.denx.de/u-boot/u-boot.git v2026.10; DDR init and BL31 are binaries from
+                 https://github.com/rockchip-linux/rkbin (Rockchip license, redistribution allowed)

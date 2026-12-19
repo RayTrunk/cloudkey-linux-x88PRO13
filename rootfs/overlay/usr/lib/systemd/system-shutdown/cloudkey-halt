@@ -1,0 +1,7 @@
+#!/bin/sh
+# The X88 Pro 13 has no power management chip and cannot switch itself off: the firmware answers
+# "power off" with a reset a few seconds later, so the box would start again. Halt instead, the box
+# stays stopped until the power is unplugged. Run by systemd-shutdown with poweroff/reboot/halt/kexec.
+[ "$1" = poweroff ] || exit 0
+echo "<2>cloudkey: halting instead of power off, you can unplug the box now" > /dev/kmsg
+exec /usr/bin/systemctl --force --force halt

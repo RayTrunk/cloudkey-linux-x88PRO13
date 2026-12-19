@@ -1,0 +1,20 @@
+From: cloudkey-linux-x88PRO13
+Subject: [PATCH] skw: use a flexible array member in struct skw_tlv
+
+With FORTIFY_SOURCE, Linux 7.3 warns on the first WiFi connection:
+  memcpy: detected field-spanning write (size 4) of single field "tlv->value"
+  at drivers/net/wireless/ea6621q/skwifi/skw_util.c:529 (size 0)
+A zero-length array is treated as a field of size 0, a flexible array member is not.
+
+--- a/drivers/net/wireless/ea6621q/skwifi/skw_util.h
+--- a/drivers/net/wireless/ea6621q/skwifi/skw_util.h	2026-12-19 20:42:47.035584976 +0100
++++ b/drivers/net/wireless/ea6621q/skwifi/skw_util.h	2026-12-19 20:42:47.037597504 +0100
+@@ -183,7 +183,7 @@
+ struct skw_tlv {
+ 	u16 type;
+ 	u16 len;
+-	char value[0];
++	char value[];
+ };
+ 
+ struct skw_tlv_conf {

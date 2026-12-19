@@ -1,0 +1,18 @@
+# Only the project folders belong in the repository; the folder also holds test logs and backups.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/dts/
+!/kernel/
+!/patches/
+!/rootfs/
+!/tools/
+!/docs/
+# build output
+/rootfs/rootfs.tar
+__pycache__/
+# local test helpers for the serial console
+/tools/*.py
+/tools/emmc-autotest.sh
