@@ -9,6 +9,8 @@ Unofficial project, not affiliated with or endorsed by the makers of the box, Ro
 Tested on one box with 4 GB RAM, 32 GB eMMC and the Seekwave SV6160 (EA6521QF) WiFi chip. Boxes
 sold under the same name with another WiFi chip (e.g. AIC8800) are not supported.
 
+![fastfetch on the X88 Pro 13: Debian 13, Linux 7.3.6, RK3528 with 4 cores, 3.82 GiB RAM](docs/images/fastfetch.png)
+
 ## Status
 
 | Feature | Status |
