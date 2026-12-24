@@ -1,0 +1,85 @@
+#!/bin/bash
+# Front display and power LED of the X88 Pro 13.
+set -euo pipefail
+
+R="${CK_TESTROOT:-}"	# tests only: replaces /
+CONF=$R/etc/cloudkey/display
+LEDS=$R/sys/class/leds
+SHOW=$LEDS/display
+LED=$LEDS/red:heartbeat
+
+usage() {
+	cat <<-END
+	Usage: cloudkey-display [options]
+	  (none)                  show the settings
+	  --led on|off|blink      power LED
+	  --brightness 0-8        front display, 0 is off
+	  --run                   show the time (used by cloudkey-display.service)
+	The settings are kept after a restart.
+	END
+}
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+led=on brightness=4
+if [ -f "$CONF" ]; then
+	while IFS='=' read -r key value; do
+		case "$key=$value" in
+		led=on | led=off | led=blink) led=$value ;;
+		brightness=[0-8]) brightness=$value ;;
+		esac
+	done < "$CONF"
+fi
+
+apply() {
+	case $led in
+	on) echo default-on > "$LED/trigger" ;;
+	off) echo none > "$LED/trigger"; echo 0 > "$LED/brightness" ;;
+	blink) echo heartbeat > "$LED/trigger" ;;
+	esac
+	[ ! -e "$SHOW/message" ] || echo "$brightness" > "$SHOW/brightness"
+}
+link() {	# a symbol of the display that shows whether a network device is connected
+	{ [ -e "$SHOW::$1" ] && [ -e "$R/sys/class/net/$2" ]; } || return 0
+	echo netdev > "$SHOW::$1/trigger" || return 0
+	echo "$2" > "$SHOW::$1/device_name"
+	echo 1 > "$SHOW::$1/link"
+}
+run() {
+	# The driver is not loaded on its own: the chip reports itself as fd628, which the driver does not list.
+	modprobe tm16xx_spi
+	modprobe ledtrig-netdev || true
+	for _ in {1..50}; do [ ! -e "$SHOW/message" ] || break; sleep 0.1; done
+	[ -e "$SHOW/message" ] || die "The front display was not found"
+	apply
+	echo 1 > "$SHOW::power/brightness"
+	link lan end0
+	link wlan-hi wlan0
+	link wlan-lo wlan0
+	echo timer > "$SHOW::colon/trigger"	# on and off for 500 ms each
+	local now last=""
+	while :; do
+		printf -v now '%(%H%M)T' -1
+		[ "$now" = "$last" ] || echo "$now" > "$SHOW/message"
+		last=$now
+		[ -z "${CK_TESTROOT:-}" ] || return 0
+		sleep 2	# short, as the time jumps when the network sets it
+	done
+}
+
+case "${1:-}" in
+"") echo "led=$led"; echo "brightness=$brightness"; exit 0 ;;
+-h | --help) usage; exit 0 ;;
+--run) run; exit ;;
+esac
+while [ $# -gt 0 ]; do
+	case "$1=${2:-}" in
+	--led=on | --led=off | --led=blink) led=$2 ;;
+	--brightness=[0-8]) brightness=$2 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+	shift 2
+done
+[ "$(id -u)" = 0 ] || [ -n "$R" ] || die "Please run with sudo"
+mkdir -p "${CONF%/*}"
+printf 'led=%s\nbrightness=%s\n' "$led" "$brightness" > "$CONF"
+apply

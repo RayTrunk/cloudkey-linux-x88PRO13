@@ -1,0 +1,22 @@
+media: rkvdec: allocate decoded pictures in one piece
+
+The display controller of the RK3528 has no IOMMU, so it cannot import buffers that are scattered over
+the memory. mpv showed no picture: "failed to map sg_table to contiguous linear address".
+
+Tested on the X88 Pro 13 with mpv, H.264 720p50 and 1080p50 on a display plane.
+
+--- a/drivers/media/platform/rockchip/rkvdec/rkvdec.c
++++ b/drivers/media/platform/rockchip/rkvdec/rkvdec.c
+@@ -1416,7 +1416,11 @@
+ 
+ 	dst_vq->bidirectional = true;
+ 	dst_vq->mem_ops = &vb2_dma_contig_memops;
+-	dst_vq->dma_attrs = DMA_ATTR_ALLOC_SINGLE_PAGES |
++	/*
++	 * The display controller of the RK3528 has no IOMMU and can only show
++	 * a picture that is in one piece.
++	 */
++	dst_vq->dma_attrs = DMA_ATTR_FORCE_CONTIGUOUS |
+ 			    DMA_ATTR_NO_KERNEL_MAPPING;
+ 	dst_vq->type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+ 	dst_vq->io_modes = VB2_MMAP | VB2_DMABUF;

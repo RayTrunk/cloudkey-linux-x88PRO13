@@ -19,15 +19,19 @@ sold under the same name with another WiFi chip (e.g. AIC8800) are not supported
 | eMMC | works, HS200 at 150 MHz (about 135 MB/s) or 200 MHz (about 175 MB/s), see [Settings](#settings) |
 | microSD card, Ethernet (100 Mbit/s, about 89 Mbit/s) | works |
 | HDMI picture and sound, S/PDIF device | works (S/PDIF output untested) |
-| 3.5 mm audio jack | works, stereo not verified |
+| 3.5 mm audio jack | works, alone or together with HDMI, see [Sound output](#sound-output); stereo not verified |
 | WiFi | works, 2.4 GHz, about 60 Mbit/s down and 40 Mbit/s up; 5 GHz untested |
 | Bluetooth | works, device search tested, pairing untested |
 | USB | works, both ports run at USB 2.0 speed only |
 | Hardware watchdog | works |
 | Power off | the box halts, then unplug it, see [Switching off](#switching-off) |
-| GPU (Mali-450, `lima`), video decoder (`rockchip_vdec`) | drivers load, untested |
-| Front display, IR remote, power LED control | not supported yet |
+| Video decoder (`rockchip_vdec`) | works, H.264 up to 1080p with mpv on a display plane \* |
+| GPU (Mali-450, `lima`) | works, but too slow for a browser in 1080p; 720p is smooth |
+| Front display, power LED | works: time, network symbols, brightness \* |
+| IR remote | receiver works, keys are assigned by the program that uses it \* |
 | eMMC installer, kernel updates and rollback | tested on one device |
+
+\* Not in release v0.1.0, only when built from this repository.
 
 ## Installation
 
@@ -83,6 +87,28 @@ address must be confirmed: without an answer within 3 minutes the previous setti
 **eMMC speed:** 150 MHz is the default. 200 MHz reads about 30 % faster; both ran without a single
 error in long read tests on the tested box. HS400 is not offered, it is not stable on this board.
 
+## Front display and power LED
+
+The front display shows the time and whether the network cable or WiFi is connected.
+
+```sh
+sudo cloudkey-display --led off          # power LED: on, off or blink
+sudo cloudkey-display --brightness 2     # front display: 0 (off) to 8
+```
+
+The settings are kept after a restart. Without an option the command shows them.
+
+## Sound output
+
+HDMI and the audio jack (AUX) are separate sound cards. The TV interface cloudkey-media plays on both by default:
+
+```sh
+sudo cloudkey-audio aux    # or hdmi, both; without an argument: show the choice
+```
+
+The TV interface starts again when this is changed. Other programs choose the sound card themselves
+(`HDMI` or `Analog`).
+
 ## Updates
 
 `sudo apt update && sudo apt full-upgrade` updates Debian, but **not the kernel**. The kernel is
@@ -124,6 +150,10 @@ with a reset a few seconds later. `poweroff` therefore halts the system. When th
   is no longer inverted twice.
 - eMMC in HS200 mode with a working clock limit instead of 52 MHz.
 - Analog audio: the driver of the RK3528 codec is built.
+- Video: the decoder writes each picture to one piece of memory. The display controller has no IOMMU here
+  and showed no picture otherwise.
+- IR receiver: the pin is read as GPIO, because the driver for the PWM receiver exists only in the vendor
+  kernel.
 - Serial console: magic SysRq is off, so the BREAK that terminal programs send when they connect does
   not garble the login.
 - Watchdog with its reset line, so it can be stopped at shutdown.
@@ -137,7 +167,8 @@ Requires Debian 13 (WSL works) with `gcc-aarch64-linux-gnu`, `mmdebstrap`, `qemu
 1. **Kernel tree:** check out Linux `v7.3.6`, then
    `tools/apply-armbian-patches.sh LINUX_TREE ARMBIAN_PATCH_DIR JOILG_USERPATCH_DIR`
 2. **Kernel:** `tools/build-kernel.sh LINUX_TREE BUILD_DIR OUT_DIR` (configuration: `kernel/config`
-   plus `kernel/x88pro13.config`, device tree: `dts/rk3528-x88pro13.dts`)
+   plus `kernel/x88pro13.config`, device tree: `dts/rk3528-x88pro13.dts`). It also applies
+   `patches/linux/*.patch`
 3. **WiFi driver:** `tools/fetch-seekwave.sh SEEKWAVE_DIR`, then
    `tools/build-ea6621q.sh SEEKWAVE_DIR/src BUILD_DIR OUT_DIR`
 4. **Root filesystem:** `rootfs/build.sh OUT_DIR OUT_DIR/ea6621q-KERNEL.tgz SEEKWAVE_DIR/firmware`

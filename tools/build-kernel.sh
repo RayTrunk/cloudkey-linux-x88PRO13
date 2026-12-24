@@ -8,6 +8,10 @@ R=$(cd "$(dirname "$0")/.." && pwd)
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- TMPDIR=/var/tmp
 export KBUILD_BUILD_USER=cloudkey-linux KBUILD_BUILD_HOST=x88PRO13
 export LOCALVERSION=	# set (empty): no "+" for a git tree that is not on a tag
+for p in "$R"/patches/linux/*.patch; do	# applied once; a tree that already has it is left as it is
+	if git -C "$T" apply --check -R "$p" 2> /dev/null; then echo "already applied: ${p##*/}"
+	else git -C "$T" apply "$p" && echo "applied: ${p##*/}"; fi
+done
 cp "$R/dts/rk3528-x88pro13.dts" "$T/arch/arm64/boot/dts/rockchip/"
 grep -q rk3528-x88pro13.dtb "$T/arch/arm64/boot/dts/rockchip/Makefile" ||
 	echo 'dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-x88pro13.dtb' >> "$T/arch/arm64/boot/dts/rockchip/Makefile"

@@ -81,7 +81,7 @@ HOOKS=(
   # root has no password, but only for the first login on the console: cloudkey-setup creates the user and locks root
   --customize-hook="chroot \"\$1\" passwd -d root"
   --customize-hook="touch \"\$1/etc/cloudkey-firstboot\" \"\$1/etc/cloudkey-setup\""
-  --customize-hook="chroot \"\$1\" systemctl enable systemd-networkd systemd-resolved systemd-timesyncd ssh cloudkey-firstboot"
+  --customize-hook="chroot \"\$1\" systemctl enable systemd-networkd systemd-resolved systemd-timesyncd ssh cloudkey-firstboot cloudkey-display"
   --customize-hook="ln -sf /run/systemd/resolve/stub-resolv.conf \"\$1/etc/resolv.conf\""
 )
 if [ -n "$KEYS" ]; then

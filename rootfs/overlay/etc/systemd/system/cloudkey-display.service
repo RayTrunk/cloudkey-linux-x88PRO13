@@ -1,0 +1,10 @@
+[Unit]
+Description=Time on the front display, power LED
+
+[Service]
+ExecStart=/usr/local/sbin/cloudkey-display --run
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Chooses where the sound of cloudkey-media goes: HDMI, the audio jack (AUX) or both. The X88 Pro 13 has a sound card
+# for each of them, so this is a setting for cloudkey-media, which reads it when it starts.
+set -eu
+R="${CK_TESTROOT:-}"	# tests only: replaces /
+CONF=$R/etc/cloudkey/audio
+usage() { echo "Usage: cloudkey-audio [hdmi|aux|both]   without an argument: show the choice"; }
+case "${1:-}" in
+"") cat "$CONF" 2> /dev/null || echo both; exit 0 ;;
+hdmi | aux | both) ;;
+-h | --help) usage; exit 0 ;;
+*) usage >&2; exit 2 ;;
+esac
+[ "$(id -u)" = 0 ] || [ -n "$R" ] || { echo "ERROR: Please run with sudo" >&2; exit 1; }
+mkdir -p "${CONF%/*}"
+echo "$1" > "$CONF"
+echo "Sound: $1"
+[ -z "$R" ] || exit 0
+# The TV interface starts again with the home screen.
+systemctl try-restart 'cloudkey-media@*'
