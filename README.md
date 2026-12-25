@@ -25,13 +25,11 @@ sold under the same name with another WiFi chip (e.g. AIC8800) are not supported
 | USB | works, both ports run at USB 2.0 speed only |
 | Hardware watchdog | works |
 | Power off | the box halts, then unplug it, see [Switching off](#switching-off) |
-| Video decoder (`rockchip_vdec`) | works, H.264 up to 1080p with mpv on a display plane \* |
+| Video decoder (`rockchip_vdec`) | works, H.264 up to 1080p with mpv on a display plane, see [TV interface](#tv-interface-optional) |
 | GPU (Mali-450, `lima`) | works, but too slow for a browser in 1080p; 720p is smooth |
-| Front display, power LED | works: time, network symbols, brightness \* |
-| IR remote | receiver works, keys are assigned by the program that uses it \* |
+| Front display, power LED | works: time, network symbols, brightness |
+| IR remote | works with the [TV interface](#tv-interface-optional): NEC, RC-5, RC-6, JVC, Sony, Sanyo and Sharp; new remotes are taught in its settings |
 | eMMC installer, kernel updates and rollback | tested on one device |
-
-\* Not in release v0.1.0, only when built from this repository.
 
 ## Installation
 
@@ -54,6 +52,20 @@ console (1500000 baud).
    `sudo cloudkey-config` to set the time zone, WiFi and more, see [Settings](#settings).
 
 After every login an overview shows the kernel, temperature, memory, storage and network addresses.
+
+### TV interface (optional)
+
+[cloudkey-media](https://github.com/RayTrunk/cloudkey-media) turns the box into a TV box with live TV, YouTube, radio,
+news and weather. The image already knows the
+[package repository](https://github.com/RayTrunk/cloudkey-apt) it comes from:
+
+```sh
+sudo apt update
+sudo apt install cloudkey-media cloudkey-mpv
+sudo apt install --no-install-recommends cog gstreamer1.0-alsa gstreamer1.0-gl \
+    gstreamer1.0-plugins-bad gstreamer1.0-plugins-good   # only for YouTube
+sudo systemctl enable --now cloudkey-media@$USER   # starts it on the TV, now and at every boot
+```
 
 ### Installing on the eMMC
 
@@ -125,6 +137,9 @@ next to the old ones: `/boot/Image.old` stays as the way back, also selectable a
 U-Boot menu on the serial console. `--file DIR` installs `Image`, `rk3528-x88pro13.dtb` and
 `modules.tar.gz` from a local directory.
 
+The `cloudkey-*` commands are updated with `apt`. A box set up with an image from before 2026-12-25 needs the
+[package repository](https://github.com/RayTrunk/cloudkey-apt#use-on-a-box) for this.
+
 ## WiFi and Bluetooth
 
 The driver and the firmware are included.
@@ -172,7 +187,8 @@ Requires Debian 13 (WSL works) with `gcc-aarch64-linux-gnu`, `mmdebstrap`, `qemu
 3. **WiFi driver:** `tools/fetch-seekwave.sh SEEKWAVE_DIR`, then
    `tools/build-ea6621q.sh SEEKWAVE_DIR/src BUILD_DIR OUT_DIR`
 4. **Root filesystem:** `rootfs/build.sh OUT_DIR OUT_DIR/ea6621q-KERNEL.tgz SEEKWAVE_DIR/firmware`
-   (optionally with your own `authorized_keys` file)
+   (optionally with your own `authorized_keys` file). The released images use the shared root filesystem
+   of [cloudkey-rootfs](https://github.com/RayTrunk/cloudkey-rootfs) instead, with boot logo and package repository.
 5. **SD card image:** `tools/build-image.sh rootfs/rootfs.tar BOOTLOADER.bin IMAGE.img`. The boot
    loader area is sectors 64-32767 of a released image:
    `dd if=RELEASE.img of=BOOTLOADER.bin bs=512 skip=64 count=32704`
